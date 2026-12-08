@@ -7,7 +7,10 @@ if(!state)state=blank();
 let timer=null,editing=!state.started,dialog=false,status='';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=document.getElementById('app');
-function hole(s){if(!s||s.length<4||s.some(v=>v==null))return null;const bA=Math.min(s[0],s[1]),bB=Math.min(s[2],s[3]),cA=s[0]+s[1],cB=s[2]+s[3];return{bA,bB,cA,cB,mb:bA<bB?0:bB<bA?1:-1,cu:cA<cB?0:cB<cA?1:-1}}
+// 0 = joueur qui ramasse : il ne compte pas en meilleure balle et son équipe perd le cumul.
+function bestOf(a,b){const v=[a,b].filter(x=>x>0);return v.length?Math.min(...v):null}
+function hole(s){if(!s||s.length<4||s.some(v=>v==null))return null;const bA=bestOf(s[0],s[1]),bB=bestOf(s[2],s[3]);const zA=s[0]===0||s[1]===0,zB=s[2]===0||s[3]===0;const cA=zA?null:s[0]+s[1],cB=zB?null:s[2]+s[3];
+const mb=bA==null&&bB==null?-1:bA==null?1:bB==null?0:bA<bB?0:bB<bA?1:-1;const cu=zA&&zB?-1:zA?1:zB?0:cA<cB?0:cB<cA?1:-1;return{bA,bB,cA,cB,mb,cu}}
 function totals(){const t={p:[0,0],mb:[0,0],cu:[0,0],played:0};for(let h=0;h<state.holes;h++){const r=hole(state.scores[h]);if(!r)continue;t.played++;if(r.mb>=0){t.mb[r.mb]++;t.p[r.mb]++}if(state.mode==2&&r.cu>=0){t.cu[r.cu]++;t.p[r.cu]++}}return t}
 let canKeep=true;try{localStorage.setItem(LS+'-t','1');localStorage.removeItem(LS+'-t')}catch(e){canKeep=false}
 status=canKeep?'Partie gardée sur ce téléphone, même si vous fermez la page':'Attention : ce navigateur ne garde pas la partie (navigation privée ?)';
@@ -15,7 +18,7 @@ function setStatus(s){status=s;const el=document.getElementById('st');if(el)el.t
 function save(){state.updated=Date.now();try{localStorage.setItem(LS,JSON.stringify(state));setStatus('Partie gardée sur ce téléphone, même si vous fermez la page')}catch(e){setStatus('Attention : ce navigateur ne garde pas la partie (navigation privée ?)')}render()}
 const tn=i=>esc(state.teams[i]);
 function lead(t){const d=t.p[0]-t.p[1];const end=t.played===state.holes;if(!t.played)return 'Aucun trou joué';if(!d)return end?'Match nul':'Égalité';const w=d>0?0:1;return end?tn(w)+' gagne de '+Math.abs(d):tn(w)+' mène de '+Math.abs(d)}
-function viewSetup(){const s=state;return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>${s.started?'Réglages de la partie':'Nouvelle partie'}</h1><p class="sub">Quatre balles meilleure balle, scores bruts. Pas de point en cas d’égalité.</p></div></header><section class="sec"><div class="wrap"><form class="form card" id="f">
+function viewSetup(){const s=state;return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>${s.started?'Réglages de la partie':'Nouvelle partie'}</h1><p class="sub">Quatre balles meilleure balle, scores bruts. Pas de point en cas d’égalité. Un joueur à 0 ne compte pas en meilleure balle et son équipe perd le cumul.</p></div></header><section class="sec"><div class="wrap"><form class="form card" id="f">
 <div class="pair"><label>Équipe 1<input type="text" id="t0" value="${esc(s.teams[0])}"></label><label>Équipe 2<input type="text" id="t1" value="${esc(s.teams[1])}"></label></div>
 <div class="pair"><label>Joueur 1 (équipe 1)<input type="text" id="p0" value="${esc(s.players[0])}"></label><label>Joueur 1 (équipe 2)<input type="text" id="p2" value="${esc(s.players[2])}"></label>
 <label>Joueur 2 (équipe 1)<input type="text" id="p1" value="${esc(s.players[1])}"></label><label>Joueur 2 (équipe 2)<input type="text" id="p3" value="${esc(s.players[3])}"></label></div>
@@ -24,10 +27,10 @@ function viewSetup(){const s=state;return `<header class="top"><div class="wrap"
 <div class="row"><button type="submit" class="pri">${s.started?'Enregistrer':'Commencer la partie'}</button>${s.started?'<button type="button" data-act="cancel">Annuler</button>':''}</div></form></div></section><p class="st" id="st">${esc(status)}</p>`}
 function viewGame(){const s=state,t=totals(),h=s.cur,sc=s.scores[h]||[null,null,null,null],r=hole(sc);
 const chips=Array.from({length:s.holes},(_,i)=>`<button data-act="go" data-h="${i}" class="${i===h?'cur':hole(s.scores[i])?'done':''}" aria-label="Trou ${i+1}">${i+1}</button>`).join('');
-const pl=(i)=>{const v=sc[i];const mate=sc[i<2?1-i:5-i];const best=v!=null&&mate!=null&&v<=mate;return `<div class="pl${best?' best':''}"><span class="pn">${esc(s.players[i])}</span><div class="stp"><button data-act="dec" data-p="${i}" aria-label="Retirer un coup à ${esc(s.players[i])}">−</button><output>${v??'–'}</output><button data-act="inc" data-p="${i}" aria-label="Ajouter un coup à ${esc(s.players[i])}">+</button></div></div>`};
+const pl=(i)=>{const v=sc[i];const mate=sc[i<2?1-i:5-i];const best=v>0&&mate!=null&&(mate===0||v<=mate);return `<div class="pl${best?' best':''}"><span class="pn">${esc(s.players[i])}</span><div class="stp"><button data-act="dec" data-p="${i}" aria-label="Retirer un coup à ${esc(s.players[i])}">−</button><output>${v??'–'}</output><button data-act="inc" data-p="${i}" aria-label="Ajouter un coup à ${esc(s.players[i])}">+</button></div></div>`};
 const win=(w)=>w<0?'<span class="mute">égalité, pas de point</span>':`<span class="w ${w?'wb':'wa'}">point pour ${tn(w)}</span>`;
-const res=r?`<div>Meilleure balle : <b>${r.bA}</b> contre <b>${r.bB}</b> → ${win(r.mb)}</div>${s.mode==2?`<div>Cumul : <b>${r.cA}</b> contre <b>${r.cB}</b> → ${win(r.cu)}</div>`:''}`:'<div class="mute">Entrez les quatre scores pour compter le trou.</div>';
-const rows=Array.from({length:s.holes},(_,i)=>{const x=hole(s.scores[i]);const w=v=>v<0?'—':(v?tn(1):tn(0));return `<tr data-act="go" data-h="${i}" class="${i===h?'on':''}"><td>Trou ${i+1}</td><td>${x?x.bA:''}</td><td>${x?x.bB:''}</td><td>${x?w(x.mb):''}</td>${s.mode==2?`<td>${x?x.cA:''}</td><td>${x?x.cB:''}</td><td>${x?w(x.cu):''}</td>`:''}</tr>`}).join('');
+const res=r?`<div>Meilleure balle : <b>${r.bA??'aucune'}</b> contre <b>${r.bB??'aucune'}</b> → ${win(r.mb)}</div>${s.mode==2?`<div>Cumul : <b>${r.cA??'joueur à 0'}</b> contre <b>${r.cB??'joueur à 0'}</b> → ${win(r.cu)}</div>`:''}`:'<div class="mute">Entrez les quatre scores pour compter le trou.</div>';
+const rows=Array.from({length:s.holes},(_,i)=>{const x=hole(s.scores[i]);const w=v=>v<0?'—':(v?tn(1):tn(0));return `<tr data-act="go" data-h="${i}" class="${i===h?'on':''}"><td>Trou ${i+1}</td><td>${x?(x.bA??'—'):''}</td><td>${x?(x.bB??'—'):''}</td><td>${x?w(x.mb):''}</td>${s.mode==2?`<td>${x?(x.cA??'0'):''}</td><td>${x?(x.cB??'0'):''}</td><td>${x?w(x.cu):''}</td>`:''}</tr>`}).join('');
 return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>${tn(0)} contre ${tn(1)}</h1><p class="sub">${s.mode==2?'Meilleure balle + cumul, 2 points par trou':'Meilleure balle, 1 point par trou'} · ${t.played}/${s.holes} trous joués</p>
 <div class="board"><div class="tm tmA"><div class="nm">${tn(0)}</div><div class="pts num">${t.p[0]}</div></div><div class="vs num">à</div><div class="tm tmB"><div class="nm">${tn(1)}</div><div class="pts num">${t.p[1]}</div></div>
 </div><div class="tot"><div class="tc big"><span>Total des points</span><b class="num">${t.p[0]} – ${t.p[1]}</b><small>${tn(0)} · ${tn(1)}</small></div></div><p class="ld"><span class="lead">${lead(t)}</span></p></div></header>
@@ -45,7 +48,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b
 if(a==='go'){s.cur=+b.dataset.h;save()}
 else if(a==='prev'&&s.cur>0){s.cur--;save()}
 else if(a==='next'&&s.cur<s.holes-1){s.cur++;save()}
-else if(a==='inc'||a==='dec'){const p=+b.dataset.p;const sc=s.scores[s.cur]=(s.scores[s.cur]||[null,null,null,null]);const v=sc[p];sc[p]=v==null?4:a==='inc'?Math.min(15,v+1):Math.max(1,v-1);save()}
+else if(a==='inc'||a==='dec'){const p=+b.dataset.p;const sc=s.scores[s.cur]=(s.scores[s.cur]||[null,null,null,null]);const v=sc[p];sc[p]=v==null?4:a==='inc'?Math.min(15,v+1):Math.max(0,v-1);save()}
 else if(a==='clear'){s.scores[s.cur]=null;save()}
 else if(a==='setup'){editing=true;render()}
 else if(a==='cancel'){editing=false;render()}

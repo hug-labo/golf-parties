@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quatre balles</title><meta name="description" content="Feuille de match quatre balles meilleure balle, 2 contre 2."><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"></head><body><div id="app"><header class="top"><div class="wrap"><h1>Quatre balles</h1><p class="sub">Chargement de la partie…</p></div></header></div><script>{
+const LS='match4b';
+const blank=()=>({started:false,teams:['Équipe A','Équipe B'],players:['Joueur 1','Joueur 2','Joueur 3','Joueur 4'],holes:18,mode:2,scores:[],cur:0,updated:0});
+let state=null;
+try{state=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+if(!state)state=blank();
+let timer=null,editing=!state.started,dialog=false,status='';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.getElementById('app');
+function hole(s){if(!s||s.length<4||s.some(v=>v==null))return null;const bA=Math.min(s[0],s[1]),bB=Math.min(s[2],s[3]),cA=s[0]+s[1],cB=s[2]+s[3];return{bA,bB,cA,cB,mb:bA<bB?0:bB<bA?1:-1,cu:cA<cB?0:cB<cA?1:-1}}
+function totals(){const t={p:[0,0],mb:[0,0],cu:[0,0],played:0};for(let h=0;h<state.holes;h++){const r=hole(state.scores[h]);if(!r)continue;t.played++;if(r.mb>=0){t.mb[r.mb]++;t.p[r.mb]++}if(state.mode==2&&r.cu>=0){t.cu[r.cu]++;t.p[r.cu]++}}return t}
+let canKeep=true;try{localStorage.setItem(LS+'-t','1');localStorage.removeItem(LS+'-t')}catch(e){canKeep=false}
+status=canKeep?'Partie gardée sur ce téléphone, même si vous fermez la page':'Attention : ce navigateur ne garde pas la partie (navigation privée ?)';
+function setStatus(s){status=s;const el=document.getElementById('st');if(el)el.textContent=s}
+function save(){state.updated=Date.now();try{localStorage.setItem(LS,JSON.stringify(state));setStatus('Partie gardée sur ce téléphone, même si vous fermez la page')}catch(e){setStatus('Attention : ce navigateur ne garde pas la partie (navigation privée ?)')}render()}
+const tn=i=>esc(state.teams[i]);
+function lead(t){const d=t.p[0]-t.p[1];const end=t.played===state.holes;if(!t.played)return 'Aucun trou joué';if(!d)return end?'Match nul':'Égalité';const w=d>0?0:1;return end?tn(w)+' gagne de '+Math.abs(d):tn(w)+' mène de '+Math.abs(d)}
+function viewSetup(){const s=state;return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>${s.started?'Réglages de la partie':'Nouvelle partie'}</h1><p class="sub">Quatre balles meilleure balle, scores bruts. Pas de point en cas d’égalité.</p></div></header><section class="sec"><div class="wrap"><form class="form card" id="f">
+<div class="pair"><label>Équipe 1<input type="text" id="t0" value="${esc(s.teams[0])}"></label><label>Équipe 2<input type="text" id="t1" value="${esc(s.teams[1])}"></label></div>
+<div class="pair"><label>Joueur 1 (équipe 1)<input type="text" id="p0" value="${esc(s.players[0])}"></label><label>Joueur 1 (équipe 2)<input type="text" id="p2" value="${esc(s.players[2])}"></label>
+<label>Joueur 2 (équipe 1)<input type="text" id="p1" value="${esc(s.players[1])}"></label><label>Joueur 2 (équipe 2)<input type="text" id="p3" value="${esc(s.players[3])}"></label></div>
+<fieldset><legend>Comptage des points</legend><label class="opt"><input type="radio" name="m" value="1" ${s.mode==1?'checked':''}><span><b>Meilleure balle</b> : 1 point par trou à l’équipe qui a la meilleure balle.</span></label><label class="opt"><input type="radio" name="m" value="2" ${s.mode==2?'checked':''}><span><b>Meilleure balle + cumul</b> : 1 point pour la meilleure balle, et 1 point pour le total des deux scores le plus bas.</span></label></fieldset>
+<fieldset><legend>Nombre de trous</legend><label class="opt"><input type="radio" name="h" value="9" ${s.holes==9?'checked':''}><span>9 trous</span></label><label class="opt"><input type="radio" name="h" value="18" ${s.holes==18?'checked':''}><span>18 trous</span></label></fieldset>
+<div class="row"><button type="submit" class="pri">${s.started?'Enregistrer':'Commencer la partie'}</button>${s.started?'<button type="button" data-act="cancel">Annuler</button>':''}</div></form></div></section><p class="st" id="st">${esc(status)}</p>`}
+function viewGame(){const s=state,t=totals(),h=s.cur,sc=s.scores[h]||[null,null,null,null],r=hole(sc);
+const chips=Array.from({length:s.holes},(_,i)=>`<button data-act="go" data-h="${i}" class="${i===h?'cur':hole(s.scores[i])?'done':''}" aria-label="Trou ${i+1}">${i+1}</button>`).join('');
+const pl=(i)=>{const v=sc[i];const mate=sc[i<2?1-i:5-i];const best=v!=null&&mate!=null&&v<=mate;return `<div class="pl${best?' best':''}"><span class="pn">${esc(s.players[i])}</span><div class="stp"><button data-act="dec" data-p="${i}" aria-label="Retirer un coup à ${esc(s.players[i])}">−</button><output>${v??'–'}</output><button data-act="inc" data-p="${i}" aria-label="Ajouter un coup à ${esc(s.players[i])}">+</button></div></div>`};
+const win=(w)=>w<0?'<span class="mute">égalité, pas de point</span>':`<span class="w ${w?'wb':'wa'}">point pour ${tn(w)}</span>`;
+const res=r?`<div>Meilleure balle : <b>${r.bA}</b> contre <b>${r.bB}</b> → ${win(r.mb)}</div>${s.mode==2?`<div>Cumul : <b>${r.cA}</b> contre <b>${r.cB}</b> → ${win(r.cu)}</div>`:''}`:'<div class="mute">Entrez les quatre scores pour compter le trou.</div>';
+const rows=Array.from({length:s.holes},(_,i)=>{const x=hole(s.scores[i]);const w=v=>v<0?'—':(v?tn(1):tn(0));return `<tr data-act="go" data-h="${i}" class="${i===h?'on':''}"><td>Trou ${i+1}</td><td>${x?x.bA:''}</td><td>${x?x.bB:''}</td><td>${x?w(x.mb):''}</td>${s.mode==2?`<td>${x?x.cA:''}</td><td>${x?x.cB:''}</td><td>${x?w(x.cu):''}</td>`:''}</tr>`}).join('');
+return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>${tn(0)} contre ${tn(1)}</h1><p class="sub">${s.mode==2?'Meilleure balle + cumul, 2 points par trou':'Meilleure balle, 1 point par trou'} · ${t.played}/${s.holes} trous joués</p>
+<div class="board"><div class="tm tmA"><div class="nm">${tn(0)}</div><div class="pts num">${t.p[0]}</div></div><div class="vs num">à</div><div class="tm tmB"><div class="nm">${tn(1)}</div><div class="pts num">${t.p[1]}</div></div>
+</div><div class="tot"><div class="tc big"><span>Total des points</span><b class="num">${t.p[0]} – ${t.p[1]}</b><small>${tn(0)} · ${tn(1)}</small></div></div><p class="ld"><span class="lead">${lead(t)}</span></p></div></header>
+<section class="sec"><div class="wrap"><div class="card"><div class="hh"><button data-act="prev" ${h===0?'disabled':''} aria-label="Trou précédent">‹</button><h2>Trou ${h+1}</h2><button data-act="next" ${h===s.holes-1?'disabled':''} aria-label="Trou suivant">›</button></div>
+<div class="chips" id="chips">${chips}</div>
+<div class="teams"><div class="team tA"><h3>${tn(0)}</h3>${pl(0)}${pl(1)}</div><div class="team tB"><h3>${tn(1)}</h3>${pl(2)}${pl(3)}</div></div>
+<div class="res">${res}</div><div class="row"><button class="pri" data-act="next" ${h===s.holes-1?'disabled':''}>Trou suivant</button><button data-act="clear">Effacer ce trou</button></div></div></div></section>
+<section class="sec" style="padding-top:0"><div class="wrap"><div class="card"><h2 style="font-size:28px;margin-bottom:8px">Carte du match</h2><table class="stack"><thead><tr><th>Trou</th><th>Meill. ${tn(0)}</th><th>Meill. ${tn(1)}</th><th>Point</th>${s.mode==2?`<th>Cumul ${tn(0)}</th><th>Cumul ${tn(1)}</th><th>Point cumul</th>`:''}</tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td>Total points</td><td></td><td></td><td>${t.mb[0]} – ${t.mb[1]}</td>${s.mode==2?`<td></td><td></td><td>${t.cu[0]} – ${t.cu[1]}</td>`:''}</tr></tfoot></table>
+<div class="row"><button data-act="setup">Réglages</button><button data-act="new">Nouvelle partie</button></div></div></div></section>${s.mode==2?`<section class="sec" style="padding-top:0"><div class="wrap"><div class="card"><h2 style="font-size:28px;margin-bottom:8px">Détail des points</h2><div class="tot"><div class="tc lt"><span>Points gagnés en meilleure balle</span><b class="num"><i class="x">${t.mb[0]}</i> – <i class="y">${t.mb[1]}</i></b><small><i class="x">${tn(0)}</i> · <i class="y">${tn(1)}</i></small></div><div class="tc lt"><span>Points gagnés au cumul</span><b class="num"><i class="x">${t.cu[0]}</i> – <i class="y">${t.cu[1]}</i></b><small><i class="x">${tn(0)}</i> · <i class="y">${tn(1)}</i></small></div></div></div></div></section>`:''}<p class="st" id="st">${esc(status)}</p>
+${dialog?`<div class="ov"><div class="dlg" role="dialog" aria-modal="true"><h2 style="font-size:28px">Nouvelle partie ?</h2><p>Tous les scores de la partie en cours seront effacés. Les noms et les réglages sont gardés.</p><div class="row"><button class="pri" data-act="reset">Effacer et recommencer</button><button data-act="close">Annuler</button></div></div></div>`:''}`}
+function render(){app.innerHTML=editing?viewSetup():viewGame();const c=document.querySelector('#chips .cur');if(c)c.scrollIntoView({block:'nearest',inline:'center'})}
+app.addEventListener('submit',e=>{e.preventDefault();const v=id=>document.getElementById(id).value.trim();state.teams=[v('t0')||'Équipe A',v('t1')||'Équipe B'];state.players=['p0','p1','p2','p3'].map((id,i)=>v(id)||'Joueur '+(i+1));const m=document.querySelector('input[name=m]:checked'),hh=document.querySelector('input[name=h]:checked');state.mode=m?+m.value:2;state.holes=hh?+hh.value:18;if(state.cur>=state.holes)state.cur=state.holes-1;state.started=true;editing=false;save()});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,s=state;
+if(a==='go'){s.cur=+b.dataset.h;save()}
+else if(a==='prev'&&s.cur>0){s.cur--;save()}
+else if(a==='next'&&s.cur<s.holes-1){s.cur++;save()}
+else if(a==='inc'||a==='dec'){const p=+b.dataset.p;const sc=s.scores[s.cur]=(s.scores[s.cur]||[null,null,null,null]);const v=sc[p];sc[p]=v==null?4:a==='inc'?Math.min(15,v+1):Math.max(1,v-1);save()}
+else if(a==='clear'){s.scores[s.cur]=null;save()}
+else if(a==='setup'){editing=true;render()}
+else if(a==='cancel'){editing=false;render()}
+else if(a==='new'){dialog=true;render()}
+else if(a==='close'){dialog=false;render()}
+else if(a==='reset'){dialog=false;s.scores=[];s.cur=0;save()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog){dialog=false;render()}});
+render();
+}</script></body></html>

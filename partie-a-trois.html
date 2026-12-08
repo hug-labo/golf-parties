@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Partie à trois</title><meta name="description" content="Feuille de match de golf à trois joueurs : le meilleur score seul sur un trou gagne 1 point."><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"></head><body><div id="app"><header class="top"><div class="wrap"><h1>Partie à trois</h1><p class="sub">Chargement de la partie…</p></div></header></div><script>{
+const LS='partie3';
+const blank=()=>({started:false,players:['Joueur 1','Joueur 2','Joueur 3'],holes:18,scores:[],cur:0,updated:0});
+let state=null;
+try{state=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+if(!state)state=blank();
+let editing=!state.started,dialog=false,status='';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.getElementById('app');
+const pn=i=>esc(state.players[i]);
+// Un trou : le meilleur score seul gagne 1 point ; si au moins deux joueurs ont le meilleur score, personne ne marque.
+function hole(s){if(!s||s.length<3||s.some(v=>v==null))return null;const best=Math.min(...s);const who=s.map((v,i)=>v===best?i:-1).filter(i=>i>=0);return{best,w:who.length===1?who[0]:-1}}
+function totals(){const t={p:[0,0,0],played:0,nul:0};for(let h=0;h<state.holes;h++){const r=hole(state.scores[h]);if(!r)continue;t.played++;if(r.w>=0)t.p[r.w]++;else t.nul++}return t}
+let canKeep=true;try{localStorage.setItem(LS+'-t','1');localStorage.removeItem(LS+'-t')}catch(e){canKeep=false}
+const OK='Partie gardée sur ce téléphone, même si vous fermez la page',KO='Attention : ce navigateur ne garde pas la partie (navigation privée ?)';
+status=canKeep?OK:KO;
+function setStatus(s){status=s;const el=document.getElementById('st');if(el)el.textContent=s}
+function save(){state.updated=Date.now();try{localStorage.setItem(LS,JSON.stringify(state));setStatus(OK)}catch(e){setStatus(KO)}render()}
+function lead(t){if(!t.played)return 'Aucun trou joué';const max=Math.max(...t.p);const top=t.p.map((v,i)=>v===max?i:-1).filter(i=>i>=0);const end=t.played===state.holes;
+if(top.length>1)return (end?'Égalité finale entre ':'Égalité en tête entre ')+top.map(pn).join(' et ');
+const second=Math.max(...t.p.filter((v,i)=>i!==top[0]));const d=max-second;return pn(top[0])+(end?' gagne':' mène')+' avec '+max+' point'+(max>1?'s':'')+' ('+d+' d’avance)'}
+function viewSetup(){const s=state;return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>${s.started?'Réglages de la partie':'Nouvelle partie à trois'}</h1><p class="sub">Scores bruts. Le meilleur score seul sur un trou gagne 1 point ; si au moins deux joueurs font le meilleur score, personne ne marque.</p></div></header><section class="sec"><div class="wrap"><form class="form card" id="f">
+<label>Joueur 1<input type="text" id="p0" value="${esc(s.players[0])}"></label><label>Joueur 2<input type="text" id="p1" value="${esc(s.players[1])}"></label><label>Joueur 3<input type="text" id="p2" value="${esc(s.players[2])}"></label>
+<fieldset><legend>Nombre de trous</legend><label class="opt"><input type="radio" name="h" value="9" ${s.holes==9?'checked':''}><span>9 trous</span></label><label class="opt"><input type="radio" name="h" value="18" ${s.holes==18?'checked':''}><span>18 trous</span></label></fieldset>
+<div class="row"><button type="submit" class="pri">${s.started?'Enregistrer':'Commencer la partie'}</button>${s.started?'<button type="button" data-act="cancel">Annuler</button>':''}</div></form></div></section><p class="st" id="st">${esc(status)}</p>`}
+function viewGame(){const s=state,t=totals(),h=s.cur,sc=s.scores[h]||[null,null,null],r=hole(sc);const max=Math.max(...t.p);const firsts=t.p.filter(v=>v===max).length;
+const chips=Array.from({length:s.holes},(_,i)=>`<button data-act="go" data-h="${i}" class="${i===h?'cur':hole(s.scores[i])?'done':''}" aria-label="Trou ${i+1}">${i+1}</button>`).join('');
+const pl=i=>{const v=sc[i];const win=r&&r.w===i;return `<div class="pl${win?' win':''}"><span class="pn">${pn(i)}</span><div class="stp"><button data-act="dec" data-p="${i}" aria-label="Retirer un coup à ${pn(i)}">−</button><output>${v??'–'}</output><button data-act="inc" data-p="${i}" aria-label="Ajouter un coup à ${pn(i)}">+</button></div></div>`};
+const res=r?(r.w>=0?`<div>Meilleur score : <b>${r.best}</b> → <span class="w wa">point pour ${pn(r.w)}</span></div>`:`<div>Meilleur score : <b>${r.best}</b>, fait par plusieurs joueurs → <span class="mute">personne ne marque</span></div>`):'<div class="mute">Entrez les trois scores pour compter le trou.</div>';
+const rows=Array.from({length:s.holes},(_,i)=>{const x=hole(s.scores[i]);const v=s.scores[i]||[];return `<tr data-act="go" data-h="${i}" class="${i===h?'on':''}"><td>Trou ${i+1}</td>${[0,1,2].map(p=>`<td>${x?v[p]:''}</td>`).join('')}<td>${x?(x.w>=0?pn(x.w):'—'):''}</td></tr>`}).join('');
+return `<header class="top"><div class="wrap"><a class="back" href="./">‹ Accueil</a><h1>Partie à trois</h1><p class="sub">1 point par trou au meilleur score seul · ${t.played}/${s.holes} trous joués${t.nul?' · '+t.nul+' trou'+(t.nul>1?'s':'')+' sans point':''}</p>
+<div class="board3">${[0,1,2].map(i=>`<div class="p3${t.played&&t.p[i]===max&&firsts===1?' first':''}"><div class="nm">${pn(i)}</div><div class="pts num">${t.p[i]}</div></div>`).join('')}</div>
+<p class="ld"><span class="lead">${lead(t)}</span></p></div></header>
+<section class="sec"><div class="wrap"><div class="card"><div class="hh"><button data-act="prev" ${h===0?'disabled':''} aria-label="Trou précédent">‹</button><h2>Trou ${h+1}</h2><button data-act="next" ${h===s.holes-1?'disabled':''} aria-label="Trou suivant">›</button></div>
+<div class="chips" id="chips">${chips}</div>
+<div class="solo">${pl(0)}${pl(1)}${pl(2)}</div>
+<div class="res">${res}</div><div class="row"><button class="pri" data-act="next" ${h===s.holes-1?'disabled':''}>Trou suivant</button><button data-act="clear">Effacer ce trou</button></div></div></div></section>
+<section class="sec" style="padding-top:0"><div class="wrap"><div class="card"><h2 style="font-size:28px;margin-bottom:8px">Carte du match</h2><table class="stack"><thead><tr><th>Trou</th><th>${pn(0)}</th><th>${pn(1)}</th><th>${pn(2)}</th><th>Point</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td>Total points</td><td>${t.p[0]}</td><td>${t.p[1]}</td><td>${t.p[2]}</td><td></td></tr></tfoot></table>
+<div class="row"><button data-act="setup">Réglages</button><button data-act="new">Nouvelle partie</button></div></div></div></section><p class="st" id="st">${esc(status)}</p>
+${dialog?`<div class="ov"><div class="dlg" role="dialog" aria-modal="true"><h2 style="font-size:28px">Nouvelle partie ?</h2><p>Tous les scores de la partie en cours seront effacés. Les noms et les réglages sont gardés.</p><div class="row"><button class="pri" data-act="reset">Effacer et recommencer</button><button data-act="close">Annuler</button></div></div></div>`:''}`}
+function render(){app.innerHTML=editing?viewSetup():viewGame();const c=document.querySelector('#chips .cur');if(c)c.scrollIntoView({block:'nearest',inline:'center'})}
+app.addEventListener('submit',e=>{e.preventDefault();const v=id=>document.getElementById(id).value.trim();state.players=['p0','p1','p2'].map((id,i)=>v(id)||'Joueur '+(i+1));const hh=document.querySelector('input[name=h]:checked');state.holes=hh?+hh.value:18;if(state.cur>=state.holes)state.cur=state.holes-1;state.started=true;editing=false;save()});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,s=state;
+if(a==='go'){s.cur=+b.dataset.h;save()}
+else if(a==='prev'&&s.cur>0){s.cur--;save()}
+else if(a==='next'&&s.cur<s.holes-1){s.cur++;save()}
+else if(a==='inc'||a==='dec'){const p=+b.dataset.p;const sc=s.scores[s.cur]=(s.scores[s.cur]||[null,null,null]);const v=sc[p];sc[p]=v==null?4:a==='inc'?Math.min(15,v+1):Math.max(1,v-1);save()}
+else if(a==='clear'){s.scores[s.cur]=null;save()}
+else if(a==='setup'){editing=true;render()}
+else if(a==='cancel'){editing=false;render()}
+else if(a==='new'){dialog=true;render()}
+else if(a==='close'){dialog=false;render()}
+else if(a==='reset'){dialog=false;s.scores=[];s.cur=0;save()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog){dialog=false;render()}});
+render();
+}</script></body></html>
